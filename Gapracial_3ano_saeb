@@ -19,6 +19,8 @@ library(fixest)
 library(purrr)
 library(tibble)
 library(writexl)
+library(gt)
+library(webshot2)
 
 # ============================================================
 # 1. ACESSANDO A BASE
@@ -670,3 +672,271 @@ write_xlsx(
   
   "resultado_gap_racial_3EM_2023_mapa.xlsx"
 )
+
+
+# ============================================================
+# 21. TABELAS PARA APRESENTAÇÃO - 27 UFs
+# ============================================================
+
+# Língua Portuguesa
+
+tabela_LP <- resultado_gap_3EM %>%
+  
+  transmute(
+    UF = sigla_uf,
+    diferenca_media = gap_racial_LP,
+    efeito_fixo = gap_intrasescola_LP,
+    efeito_escola = reducao_percentual_LP,
+    ranking = ranking_intrasescola_LP,
+    significativo = significancia_LP_intra
+  ) %>%
+  
+  arrange(ranking)
+
+
+# Matemática
+
+tabela_MT <- resultado_gap_3EM %>%
+  
+  transmute(
+    UF = sigla_uf,
+    diferenca_media = gap_racial_MT,
+    efeito_fixo = gap_intrasescola_MT,
+    efeito_escola = reducao_percentual_MT,
+    ranking = ranking_intrasescola_MT,
+    significativo = significancia_MT_intra
+  ) %>%
+  
+  arrange(ranking)
+
+
+# Visualizando as tabelas
+
+print(tabela_LP, n = 27)
+print(tabela_MT, n = 27)
+
+# ============================================================
+# 22. FUNÇÃO PARA FORMATAÇÃO DAS TABELAS
+# ============================================================
+
+criar_tabela_visual <- function(dados, disciplina) {
+  
+  dados %>%
+    
+    gt() %>%
+    
+    # Título e subtítulo
+    tab_header(
+      title = md(
+        paste0(
+          "**Desigualdade racial de aprendizagem — ",
+          disciplina,
+          "**"
+        )
+      ),
+      subtitle = "3º ano do Ensino Médio | Saeb 2023"
+    ) %>%
+    
+    # Nomes das colunas
+    cols_label(
+      UF = "UF",
+      diferenca_media = "Diferença média",
+      efeito_fixo = "Com efeito fixo escola",
+      efeito_escola = "Efeito escola (%)",
+      ranking = "Ranking nacional escola",
+      significativo = "Significativo"
+    ) %>%
+    
+    # Formatação das diferenças de proficiência
+    fmt_number(
+      columns = c(
+        diferenca_media,
+        efeito_fixo
+      ),
+      decimals = 2,
+      dec_mark = ",",
+      sep_mark = "."
+    ) %>%
+    
+    # Formatação do percentual
+    fmt_percent(
+      columns = efeito_escola,
+      decimals = 2,
+      scale_values = FALSE,
+      dec_mark = ","
+    ) %>%
+    
+    # Formatação do ranking
+    fmt_integer(
+      columns = ranking,
+      pattern = "{x}º"
+    ) %>%
+    
+    # Alinhamento
+    cols_align(
+      align = "center",
+      columns = everything()
+    ) %>%
+    
+    # Largura das colunas
+    cols_width(
+      UF ~ px(65),
+      diferenca_media ~ px(140),
+      efeito_fixo ~ px(180),
+      efeito_escola ~ px(150),
+      ranking ~ px(180),
+      significativo ~ px(160)
+    ) %>%
+    
+    # Cabeçalho azul
+    tab_style(
+      style = list(
+        cell_fill(color = "#174A7E"),
+        cell_text(
+          color = "white",
+          weight = "bold"
+        )
+      ),
+      locations = cells_column_labels(
+        columns = everything()
+      )
+    ) %>%
+    
+    # Linhas alternadas
+    opt_row_striping() %>%
+    
+    # Siglas em negrito
+    tab_style(
+      style = cell_text(
+        weight = "bold"
+      ),
+      locations = cells_body(
+        columns = UF
+      )
+    ) %>%
+    
+    # Destaque para o Rio Grande do Sul
+    tab_style(
+      style = list(
+        cell_fill(color = "#E1EDF8"),
+        cell_text(
+          weight = "bold",
+          color = "#174A7E"
+        )
+      ),
+      locations = cells_body(
+        rows = UF == "RS"
+      )
+    ) %>%
+    
+    # Fonte
+    tab_source_note(
+      source_note = md(
+        "**Fonte:** Elaboração própria a partir dos microdados do Saeb 2023 — Inep."
+      )
+    ) %>%
+    
+    # Nota metodológica
+    tab_source_note(
+      source_note = md(
+        paste0(
+          "**Nota:** Diferenças expressas em pontos da escala Saeb. ",
+          "Efeito escola (%) corresponde à redução relativa ",
+          "do diferencial estimado, sem interpretação causal."
+        )
+      )
+    ) %>%
+    
+    # Configurações visuais
+    tab_options(
+      
+      table.font.names = "Arial",
+      table.font.size = px(16),
+      table.background.color = "white",
+      
+      heading.title.font.size = px(25),
+      heading.subtitle.font.size = px(17),
+      heading.align = "left",
+      
+      column_labels.font.size = px(14),
+      column_labels.padding = px(12),
+      
+      data_row.padding = px(7),
+      row.striping.background_color = "#F4F6F8",
+      
+      source_notes.font.size = px(12),
+      
+      table.border.top.color = "#174A7E",
+      table.border.top.width = px(3),
+      
+      table.border.bottom.color = "#174A7E",
+      table.border.bottom.width = px(3)
+    )
+}
+
+
+# ============================================================
+# 23. GERANDO AS TABELAS VISUAIS
+# ============================================================
+
+# Língua Portuguesa
+
+tabela_visual_LP <- criar_tabela_visual(
+  dados = tabela_LP,
+  disciplina = "Língua Portuguesa"
+)
+
+
+# Matemática
+
+tabela_visual_MT <- criar_tabela_visual(
+  dados = tabela_MT,
+  disciplina = "Matemática"
+)
+
+
+# Visualizar
+
+tabela_visual_LP
+
+tabela_visual_MT
+
+
+# ============================================================
+# 24. EXPORTANDO AS TABELAS COMPLETAS EM PNG
+# ============================================================
+
+# Pasta de destino
+
+pasta <- path.expand("~/Documents/dados do r")
+stopifnot(dir.exists(pasta))
+
+# Exportando Língua Portuguesa
+
+gtsave(
+  data = tabela_visual_LP,
+  filename = "Gap_Racial_LP_3EM_2023_27UFs.png",
+  path = pasta,
+  vwidth = 1400,
+  vheight = 2500,
+  zoom = 3,
+  expand = 15,
+  selector = "table"
+)
+
+# Exportando Matemática
+
+gtsave(
+  data = tabela_visual_MT,
+  filename = "Gap_Racial_MT_3EM_2023_27UFs.png",
+  path = pasta,
+  vwidth = 1400,
+  vheight = 2500,
+  zoom = 3,
+  expand = 15,
+  selector = "table"
+)
+
+# Abrindo a pasta automaticamente no Mac
+
+system2("open", shQuote(pasta))
