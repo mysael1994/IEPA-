@@ -1,0 +1,1486 @@
+#Projeto florescer
+##
+#estrutura Vitória
+
+
+#####
+# funcao de carregamento das livrarias (caso nao esteja instalado, sera feita a instalacao auto)
+instalar_e_carregar <- function(pacotes) {
+  for (pacote in pacotes) {
+    if (!require(pacote, character.only = TRUE)) {
+      install.packages(pacote, dependencies = TRUE)
+      library(pacote, character.only = TRUE)
+    }
+  }
+}
+
+# Lista de livrarias que serao utilizados 
+pacotes_necessarios <- c("dplyr","tidyr","ggplot2","lubridate","basedosdados","openxlsx")
+
+#carregando pacotes 
+instalar_e_carregar(pacotes_necessarios)
+
+
+#acessando microdados do censo baixados no site https://www.gov.br/inep/pt-br/acesso-a-informacao/dados-abertos/microdados/censo-escolar
+
+#Acessando os arquivos dentro da pasta zip 
+#caminho_zip <- "C:/Users/Mysael Justino/Documents/microdados_censo_escolar_2025_.zip"
+#unzip(caminho_zip, list = TRUE) #lista dos arquivos da pasta
+
+caminho_zip <- path.expand("~/Downloads/microdados_censo_escolar_2025_.zip")
+
+#ajuste e escolhendo as estruturas escolares
+#Escolas.2025 <- read.csv(
+#  unz(caminho_zip, "microdados_censo_escolar_2025/dados/Tabela_Escola_2025.csv"),
+#  sep = ";",
+#  fileEncoding = "Latin1" )
+# %>% select(CO_ENTIDADE,CO_REGIAO,CO_UF,CO_MUNICIPIO,TP_DEPENDENCIA,IN_AGUA_POTAVEL,IN_ENERGIA_REDE_PUBLICA,IN_ESGOTO_REDE_PUBLICA,
+#           IN_AUDITORIO,IN_BIBLIOTECA,IN_COZINHA,IN_LABORATORIO_INFORMATICA,
+#          IN_LABORATORIO_CIENCIAS,IN_PATIO_COBERTO,IN_PATIO_DESCOBERTO,IN_PARQUE_INFANTIL,
+#         IN_QUADRA_ESPORTES,IN_REFEITORIO,IN_SALA_LEITURA,IN_MATERIAL_PED_ETNICO,
+#        IN_EQUIP_DVD,IN_EQUIP_SOM,
+#       IN_EQUIP_TV,IN_EQUIP_LOUSA_DIGITAL,IN_EQUIP_MULTIMIDIA,IN_TABLET_ALUNO,
+#      IN_INTERNET,IN_INTERNET_APRENDIZAGEM,IN_INTERNET_ALUNOS,IN_AREA_VERDE)
+
+# Importando a tabela de escolas
+
+Escolas.2025 <- read.csv(
+  unz(
+    caminho_zip,
+    "microdados_censo_escolar_2025_v2/dados/Tabela_Escola_2025_V2.csv"
+  ),
+  sep = ";",
+  fileEncoding = "Latin1"
+)
+
+
+#ajuste, pegando a tependencia da escola - RETIRADO
+#TP.2025 <- read.csv(
+#  unz(caminho_zip, "microdados_censo_escolar_2025/dados/Tabela_Escola_2025.csv"),
+#  sep = ";",
+#  fileEncoding = "Latin1"
+#) %>% select(CO_ENTIDADE,TP_DEPENDENCIA)
+
+
+#pegando escolas por matriculas para separar escolas com maior e menor % de negros
+#matricula.2025 <- read.csv(
+#  unz(caminho_zip, "microdados_censo_escolar_2025/dados/Tabela_Matricula_2025.csv"),
+#  sep = ";",
+#  fileEncoding = "Latin1"
+#) %>% select("CO_ENTIDADE","QT_MAT_FUND","QT_MAT_MED","QT_MAT_FUND_AF","QT_MAT_FUND_AI","QT_MAT_BAS_ND","QT_MAT_BAS_BRANCA","QT_MAT_BAS_PRETA"
+#             ,"QT_MAT_BAS_PARDA","QT_MAT_BAS_AMARELA","QT_MAT_BAS_INDIGENA")
+
+
+matricula.2025 <- read.csv(
+  unz(
+    caminho_zip,
+    "microdados_censo_escolar_2025_v2/dados/Tabela_Matricula_2025_V2.csv"
+  ),
+  sep = ";",
+  fileEncoding = "Latin1"
+) %>% 
+  select(
+    CO_ENTIDADE,
+    QT_MAT_FUND,
+    QT_MAT_MED,
+    QT_MAT_FUND_AF,
+    QT_MAT_FUND_AI,
+    QT_MAT_BAS_ND,
+    QT_MAT_BAS_BRANCA,
+    QT_MAT_BAS_PRETA,
+    QT_MAT_BAS_PARDA,
+    QT_MAT_BAS_AMARELA,
+    QT_MAT_BAS_INDIGENA
+  )
+
+
+#juntando info de dependencia - ANTIGO
+#matricula.2025 <- merge(matricula.2025,TP.2025, by.x = "CO_ENTIDADE", by.y = "CO_ENTIDADE")
+
+######### ANALISANDO AS ESTRUTURAS DAS ESCOLAS SENDO MAIS OU MENOS NEGRAS - pREPARAÇÃO 
+
+# juntando as bases
+matricula.2025 <- merge(matricula.2025, Escolas.2025, by = "CO_ENTIDADE")
+
+
+# ============================================================
+# 1. JUNTANDO AS BASES - BRASIL
+# ============================================================
+
+library(dplyr)
+library(tidyr)
+library(openxlsx)
+
+# Verificando se existe apenas um registro por escola
+
+stopifnot(!anyDuplicated(Escolas.2025$CO_ENTIDADE))
+stopifnot(!anyDuplicated(matricula.2025$CO_ENTIDADE))
+
+# Juntando as bases
+
+base_nacional <- inner_join(
+  matricula.2025,
+  Escolas.2025,
+  by = "CO_ENTIDADE"
+)
+
+# Verificações iniciais
+
+dim(base_nacional)
+
+table(base_nacional$SG_UF)
+
+table(base_nacional$TP_DEPENDENCIA)
+
+# ============================================================
+# 2. DEPENDÊNCIA ADMINISTRATIVA
+# ============================================================
+
+base_nacional <- base_nacional %>%
+  mutate(
+    dependencia = case_when(
+      TP_DEPENDENCIA == 1 ~ "Federal",
+      TP_DEPENDENCIA == 2 ~ "Estadual",
+      TP_DEPENDENCIA == 3 ~ "Municipal",
+      TP_DEPENDENCIA == 4 ~ "Privada",
+      TRUE ~ NA_character_
+    )
+  )
+
+table(base_nacional$dependencia)
+
+# ============================================================
+# 3. COMPOSIÇÃO RACIAL DAS ESCOLAS
+# ============================================================
+
+base_nacional <- base_nacional %>%
+  mutate(
+    
+    total_negros =
+      QT_MAT_BAS_PRETA +
+      QT_MAT_BAS_PARDA,
+    
+    total =
+      QT_MAT_BAS_ND +
+      QT_MAT_BAS_BRANCA +
+      QT_MAT_BAS_PRETA +
+      QT_MAT_BAS_PARDA +
+      QT_MAT_BAS_AMARELA +
+      QT_MAT_BAS_INDIGENA
+  ) %>%
+  
+  filter(
+    !is.na(total),
+    total > 0
+  ) %>%
+  
+  mutate(
+    
+    prop_branco = QT_MAT_BAS_BRANCA / total,
+    
+    prop_negro = total_negros / total,
+    
+    prop_amarela = QT_MAT_BAS_AMARELA / total,
+    
+    prop_indigena = QT_MAT_BAS_INDIGENA / total,
+    
+    prop_nao_declarada = QT_MAT_BAS_ND / total
+  )
+
+# ============================================================
+# 4. CLASSIFICAÇÃO RACIAL DAS ESCOLAS
+# ============================================================
+
+base_nacional <- base_nacional %>%
+  mutate(
+    
+    grupo_racial = case_when(
+      
+      prop_negro > 0.59 ~ "Maioria negra",
+      
+      prop_branco > 0.59 ~ "Maioria branca",
+      
+      TRUE ~ "Sem maioria branca ou negra"
+    )
+  )
+
+# Verificando a classificação nacional
+
+table(base_nacional$grupo_racial)
+
+# Verificando a classificação por UF
+
+table(
+  base_nacional$SG_UF,
+  base_nacional$grupo_racial
+)
+
+# Verificando a classificação por dependência
+
+table(
+  base_nacional$dependencia,
+  base_nacional$grupo_racial
+)
+
+# ============================================================
+# 5. DIMENSÕES DE INFRAESTRUTURA ESCOLAR
+# ============================================================
+
+# Infraestrutura básica
+
+basico <- c(
+  "IN_AGUA_POTAVEL",
+  "IN_ENERGIA_REDE_PUBLICA",
+  "IN_ESGOTO_REDE_PUBLICA",
+  "IN_BANHEIRO",
+  "IN_COZINHA",
+  "IN_ALIMENTACAO"
+)
+
+# Infraestrutura pedagógica
+
+pedagogico <- c(
+  "IN_BIBLIOTECA",
+  "IN_SALA_LEITURA",
+  "IN_AUDITORIO",
+  "IN_LABORATORIO_INFORMATICA",
+  "IN_LABORATORIO_CIENCIAS",
+  "IN_SALA_MULTIUSO",
+  "IN_SALA_ATENDIMENTO_ESPECIAL",
+  "IN_QUADRA_ESPORTES",
+  "IN_REFEITORIO"
+)
+
+# Tecnologia
+
+tecnologia <- c(
+  "IN_COMPUTADOR",
+  "IN_DESKTOP_ALUNO",
+  "IN_COMP_PORTATIL_ALUNO",
+  "IN_TABLET_ALUNO",
+  "IN_INTERNET",
+  "IN_BANDA_LARGA",
+  "IN_INTERNET_APRENDIZAGEM",
+  "IN_INTERNET_ALUNOS",
+  "IN_ACESSO_INTERNET_COMPUTADOR",
+  "IN_ACES_INTERNET_DISP_PESSOAIS",
+  "IN_EQUIP_LOUSA_DIGITAL",
+  "IN_EQUIP_MULTIMIDIA"
+)
+
+# Convivência
+
+convivencia <- c(
+  "IN_PATIO_COBERTO",
+  "IN_PATIO_DESCOBERTO",
+  "IN_AREA_VERDE",
+  "IN_PARQUE_INFANTIL",
+  "IN_QUADRA_ESPORTES_COBERTA",
+  "IN_QUADRA_ESPORTES_DESCOBERTA"
+)
+
+# Acessibilidade
+
+acessibilidade <- c(
+  "IN_ACESSIBILIDADE_RAMPAS",
+  "IN_ACESSIBILIDADE_CORRIMAO",
+  "IN_ACESSIBILIDADE_PISOS_TATEIS",
+  "IN_ACESSIBILIDADE_ELEVADOR",
+  "IN_ACESSIBILIDADE_SINALIZACAO"
+)
+
+# Equidade e educação para as relações étnico-raciais
+
+equidade <- c(
+  "IN_MATERIAL_PED_ETNICO",
+  "IN_MATERIAL_PED_INDIGENA",
+  "IN_MATERIAL_PED_QUILOMBOLA"
+)
+
+
+# ============================================================
+# 5.1 TRATAMENTO DOS CÓDIGOS NÃO BINÁRIOS
+# ============================================================
+
+base_nacional <- base_nacional %>%
+  mutate(
+    across(
+      c(
+        IN_ACESSO_INTERNET_COMPUTADOR,
+        IN_ACES_INTERNET_DISP_PESSOAIS
+      ),
+      ~ replace(.x, .x == 9, NA)
+    )
+  )
+
+# Verificando a correção
+
+table(
+  base_nacional$IN_ACESSO_INTERNET_COMPUTADOR,
+  useNA = "ifany"
+)
+
+table(
+  base_nacional$IN_ACES_INTERNET_DISP_PESSOAIS,
+  useNA = "ifany"
+)
+
+# ============================================================
+# 6. VERIFICAÇÃO DAS VARIÁVEIS
+# ============================================================
+
+variaveis_infraestrutura <- unique(
+  c(
+    basico,
+    pedagogico,
+    tecnologia,
+    convivencia,
+    acessibilidade,
+    equidade
+  )
+)
+
+# Verificando variáveis ausentes
+
+variaveis_ausentes <- setdiff(
+  variaveis_infraestrutura,
+  names(base_nacional)
+)
+
+print(variaveis_ausentes)
+
+# Interrompe caso alguma variável não exista
+
+stopifnot(length(variaveis_ausentes) == 0)
+
+# Verificando se os indicadores são binários
+
+variaveis_nao_binarias <- variaveis_infraestrutura[
+  !vapply(
+    base_nacional[variaveis_infraestrutura],
+    function(x) all(is.na(x) | x %in% c(0, 1)),
+    logical(1)
+  )
+]
+
+print(variaveis_nao_binarias)
+
+stopifnot(length(variaveis_nao_binarias) == 0)
+
+
+# ============================================================
+# 7. CALCULANDO OS ÍNDICES DE INFRAESTRUTURA
+# ============================================================
+
+base_nacional <- base_nacional %>%
+  mutate(
+    
+    indice_basico =
+      rowMeans(
+        select(., all_of(basico)),
+        na.rm = TRUE
+      ) * 100,
+    
+    indice_pedagogico =
+      rowMeans(
+        select(., all_of(pedagogico)),
+        na.rm = TRUE
+      ) * 100,
+    
+    indice_tecnologia =
+      rowMeans(
+        select(., all_of(tecnologia)),
+        na.rm = TRUE
+      ) * 100,
+    
+    indice_convivencia =
+      rowMeans(
+        select(., all_of(convivencia)),
+        na.rm = TRUE
+      ) * 100,
+    
+    indice_acessibilidade =
+      rowMeans(
+        select(., all_of(acessibilidade)),
+        na.rm = TRUE
+      ) * 100,
+    
+    indice_ped_ERER =
+      rowMeans(
+        select(., all_of(equidade)),
+        na.rm = TRUE
+      ) * 100
+  )
+
+# ============================================================
+# ÍNDICE GERAL
+# ============================================================
+
+base_nacional <- base_nacional %>%
+  mutate(
+    
+    indice_geral =
+      rowMeans(
+        select(
+          .,
+          indice_pedagogico,
+          indice_tecnologia,
+          indice_convivencia,
+          indice_acessibilidade,
+          indice_ped_ERER
+        ),
+        na.rm = TRUE
+      )
+  )
+
+# Lista dos indicadores
+
+indicadores <- c(
+  "indice_basico",
+  "indice_pedagogico",
+  "indice_tecnologia",
+  "indice_convivencia",
+  "indice_acessibilidade",
+  "indice_ped_ERER",
+  "indice_geral"
+)
+
+# Transformando NaN em NA
+
+base_nacional <- base_nacional %>%
+  mutate(
+    across(
+      all_of(indicadores),
+      ~ replace(.x, is.nan(.x), NA_real_)
+    )
+  )
+
+# Estatísticas descritivas
+
+summary(
+  select(base_nacional, all_of(indicadores))
+)
+
+
+
+# ============================================================
+# 8. ORGANIZANDO AS ETAPAS DE ENSINO
+# ============================================================
+
+# Criando indicador de escolas com matrículas no Ensino Médio
+
+base_nacional <- base_nacional %>%
+  mutate(
+    IN_ENSINO_MEDIO = as.integer(QT_MAT_MED > 0)
+  )
+
+# Variáveis das etapas de ensino
+
+variaveis_etapas <- c(
+  "IN_COMUM_CRECHE",
+  "IN_COMUM_PRE",
+  "IN_COMUM_FUND_AI",
+  "IN_COMUM_FUND_AF",
+  "IN_ENSINO_MEDIO"
+)
+
+# Verificando se todas as variáveis existem
+
+setdiff(
+  variaveis_etapas,
+  names(base_nacional)
+)
+
+stopifnot(
+  all(variaveis_etapas %in% names(base_nacional))
+)
+
+# Organizando a base por etapa de ensino
+
+base_etapas <- base_nacional %>%
+  
+  select(
+    CO_ENTIDADE,
+    SG_UF,
+    dependencia,
+    grupo_racial,
+    prop_negro,
+    prop_branco,
+    prop_nao_declarada,
+    all_of(indicadores),
+    all_of(variaveis_etapas)
+  ) %>%
+  
+  mutate(
+    
+    # Educação Infantil = Creche ou Pré-escola
+    
+    IN_EDUCACAO_INFANTIL = as.integer(
+      coalesce(IN_COMUM_CRECHE == 1, FALSE) |
+        coalesce(IN_COMUM_PRE == 1, FALSE)
+    )
+  ) %>%
+  
+  pivot_longer(
+    
+    cols = c(
+      all_of(variaveis_etapas),
+      IN_EDUCACAO_INFANTIL
+    ),
+    
+    names_to = "etapa",
+    
+    values_to = "oferta"
+  ) %>%
+  
+  filter(oferta == 1) %>%
+  
+  mutate(
+    
+    etapa = recode(
+      etapa,
+      "IN_COMUM_CRECHE" = "Creche",
+      "IN_COMUM_PRE" = "Pré-escola",
+      "IN_EDUCACAO_INFANTIL" = "Educação Infantil",
+      "IN_COMUM_FUND_AI" = "Anos iniciais",
+      "IN_COMUM_FUND_AF" = "Anos finais",
+      "IN_ENSINO_MEDIO" = "Ensino Médio"
+    )
+  )
+
+# Verificando a distribuição por etapa
+
+table(base_etapas$etapa)
+
+# Verificando a distribuição por etapa e dependência
+
+table(
+  base_etapas$etapa,
+  base_etapas$dependencia
+)
+
+
+# ============================================================
+# 9. CRIANDO A REDE PÚBLICA CONSOLIDADA
+# ============================================================
+
+base_publica <- base_etapas %>%
+  filter(
+    dependencia %in% c(
+      "Federal",
+      "Estadual",
+      "Municipal"
+    )
+  ) %>%
+  
+  mutate(
+    dependencia = "Pública"
+  )
+
+# Juntando as redes individuais e a rede consolidada
+
+base_analise <- bind_rows(
+  base_etapas,
+  base_publica
+)
+
+table(
+  base_analise$etapa,
+  base_analise$dependencia
+)
+
+
+# ============================================================
+# 10. TABELA NACIONAL DE INFRAESTRUTURA POR GRUPO RACIAL
+# ============================================================
+
+# Função para calcular médias sem retornar NaN
+
+media_segura <- function(x) {
+  
+  if (all(is.na(x))) {
+    return(NA_real_)
+  }
+  
+  mean(x, na.rm = TRUE)
+}
+
+# Tabela nacional
+
+resultado_infraestrutura <- base_analise %>%
+  
+  filter(
+    grupo_racial %in% c(
+      "Maioria branca",
+      "Maioria negra"
+    )
+  ) %>%
+  
+  group_by(
+    SG_UF,
+    etapa,
+    dependencia,
+    grupo_racial
+  ) %>%
+  
+  summarise(
+    
+    escolas = n_distinct(CO_ENTIDADE),
+    
+    percentual_negros =
+      media_segura(prop_negro) * 100,
+    
+    percentual_brancos =
+      media_segura(prop_branco) * 100,
+    
+    percentual_nao_declarados =
+      media_segura(prop_nao_declarada) * 100,
+    
+    basico =
+      media_segura(indice_basico),
+    
+    pedagogico =
+      media_segura(indice_pedagogico),
+    
+    tecnologia =
+      media_segura(indice_tecnologia),
+    
+    convivencia =
+      media_segura(indice_convivencia),
+    
+    acessibilidade =
+      media_segura(indice_acessibilidade),
+    
+    equidade =
+      media_segura(indice_ped_ERER),
+    
+    geral =
+      media_segura(indice_geral),
+    
+    .groups = "drop"
+  ) %>%
+  
+  arrange(
+    etapa,
+    dependencia,
+    SG_UF,
+    grupo_racial
+  )
+
+# Visualizando os resultados
+
+View(resultado_infraestrutura)
+
+# ============================================================
+# 11. FUNÇÃO PARA SELECIONAR OS RESULTADOS
+# ============================================================
+
+selecionar_resultados <- function(
+    etapa_escolhida,
+    rede_escolhida
+) {
+  
+  resultado_infraestrutura %>%
+    
+    filter(
+      etapa == etapa_escolhida,
+      dependencia == rede_escolhida
+    ) %>%
+    
+    select(
+      Estado = SG_UF,
+      Grupo_racial = grupo_racial,
+      Escolas = escolas,
+      Basico = basico,
+      Pedagogico = pedagogico,
+      Tecnologia = tecnologia,
+      Convivencia = convivencia,
+      Acessibilidade = acessibilidade,
+      Equidade = equidade,
+      Geral = geral
+    ) %>%
+    
+    mutate(
+      across(
+        Basico:Geral,
+        ~ round(.x, 1)
+      )
+    ) %>%
+    
+    arrange(
+      Estado,
+      Grupo_racial
+    )
+}
+
+
+
+
+# ============================================================
+# 12. TABELAS POR ETAPA E DEPENDÊNCIA
+# ============================================================
+
+# Creches municipais
+tabela_creche <- selecionar_resultados(
+  "Creche", "Municipal"
+)
+
+# Pré-escolas municipais
+tabela_pre <- selecionar_resultados(
+  "Pré-escola", "Municipal"
+)
+
+# Educação Infantil municipal
+tabela_infantil <- selecionar_resultados(
+  "Educação Infantil", "Municipal"
+)
+
+# Anos iniciais municipais
+tabela_AI <- selecionar_resultados(
+  "Anos iniciais", "Municipal"
+)
+
+# Anos finais municipais
+tabela_AF_municipal <- selecionar_resultados(
+  "Anos finais", "Municipal"
+)
+
+# Anos finais estaduais
+tabela_AF_estadual <- selecionar_resultados(
+  "Anos finais", "Estadual"
+)
+
+# Ensino Médio estadual
+tabela_EM <- selecionar_resultados(
+  "Ensino Médio", "Estadual"
+)
+
+
+
+
+# ============================================================
+# 13. CALCULANDO OS GAPS RACIAIS DE INFRAESTRUTURA
+# ============================================================
+
+dimensoes <- c(
+  "basico",
+  "pedagogico",
+  "tecnologia",
+  "convivencia",
+  "acessibilidade",
+  "equidade",
+  "geral"
+)
+
+resultado_gap_infra <- resultado_infraestrutura %>%
+  
+  mutate(
+    
+    grupo_racial = recode(
+      grupo_racial,
+      "Maioria branca" = "Branca",
+      "Maioria negra" = "Negra"
+    )
+  ) %>%
+  
+  select(
+    SG_UF,
+    etapa,
+    dependencia,
+    grupo_racial,
+    escolas,
+    all_of(dimensoes)
+  ) %>%
+  
+  pivot_wider(
+    
+    names_from = grupo_racial,
+    
+    values_from = c(
+      escolas,
+      all_of(dimensoes)
+    )
+  ) %>%
+  
+  mutate(
+    
+    gap_basico =
+      basico_Branca - basico_Negra,
+    
+    gap_pedagogico =
+      pedagogico_Branca - pedagogico_Negra,
+    
+    gap_tecnologia =
+      tecnologia_Branca - tecnologia_Negra,
+    
+    gap_convivencia =
+      convivencia_Branca - convivencia_Negra,
+    
+    gap_acessibilidade =
+      acessibilidade_Branca - acessibilidade_Negra,
+    
+    gap_equidade =
+      equidade_Branca - equidade_Negra,
+    
+    gap_geral =
+      geral_Branca - geral_Negra
+  ) %>%
+  
+  group_by(
+    etapa,
+    dependencia
+  ) %>%
+  
+  mutate(
+    
+    ranking_gap_geral =
+      min_rank(desc(gap_geral))
+  ) %>%
+  
+  ungroup() %>%
+  
+  arrange(
+    etapa,
+    dependencia,
+    ranking_gap_geral
+  )
+
+View(resultado_gap_infra)
+
+# ============================================================
+# 14. TABELA SIMPLIFICADA DOS GAPS
+# ============================================================
+
+tabela_gap_final <- resultado_gap_infra %>%
+  
+  select(
+    SG_UF,
+    etapa,
+    dependencia,
+    escolas_Branca,
+    escolas_Negra,
+    geral_Branca,
+    geral_Negra,
+    gap_basico,
+    gap_pedagogico,
+    gap_tecnologia,
+    gap_convivencia,
+    gap_acessibilidade,
+    gap_equidade,
+    gap_geral,
+    ranking_gap_geral
+  ) %>%
+  
+  mutate(
+    across(
+      c(
+        geral_Branca,
+        geral_Negra,
+        starts_with("gap_")
+      ),
+      ~ round(.x, 2)
+    )
+  )
+
+# Exemplo: anos iniciais municipais
+
+gap_AI <- tabela_gap_final %>%
+  
+  filter(
+    etapa == "Anos iniciais",
+    dependencia == "Municipal"
+  ) %>%
+  
+  arrange(ranking_gap_geral)
+
+print(
+  gap_AI,
+  n = 27,
+  width = Inf
+)
+
+# ============================================================
+# 15. CLASSIFICAÇÃO RACIAL PELA MEDIANA
+# ============================================================
+
+base_mediana <- base_analise %>%
+  
+  group_by(
+    SG_UF,
+    etapa,
+    dependencia
+  ) %>%
+  
+  mutate(
+    
+    mediana_negros =
+      median(prop_negro, na.rm = TRUE),
+    
+    grupo_mediana = case_when(
+      
+      prop_negro >= mediana_negros ~
+        "Maior proporção de negros",
+      
+      prop_negro < mediana_negros ~
+        "Menor proporção de negros",
+      
+      TRUE ~ NA_character_
+    )
+  ) %>%
+  
+  ungroup()
+
+# Gerando os resultados
+
+resultado_mediana <- base_mediana %>%
+  
+  filter(!is.na(grupo_mediana)) %>%
+  
+  group_by(
+    SG_UF,
+    etapa,
+    dependencia,
+    grupo_mediana
+  ) %>%
+  
+  summarise(
+    
+    escolas = n_distinct(CO_ENTIDADE),
+    
+    percentual_negros =
+      media_segura(prop_negro) * 100,
+    
+    across(
+      all_of(indicadores),
+      media_segura
+    ),
+    
+    .groups = "drop"
+  ) %>%
+  
+  mutate(
+    across(
+      c(
+        percentual_negros,
+        all_of(indicadores)
+      ),
+      ~ round(.x, 2)
+    )
+  )
+
+View(resultado_mediana)
+
+# ============================================================
+# 16. DIAGNÓSTICO DA CLASSIFICAÇÃO RACIAL
+# ============================================================
+
+diagnostico_racial <- base_analise %>%
+  
+  group_by(
+    SG_UF,
+    etapa,
+    dependencia
+  ) %>%
+  
+  summarise(
+    
+    total_escolas =
+      n_distinct(CO_ENTIDADE),
+    
+    maioria_branca =
+      sum(grupo_racial == "Maioria branca"),
+    
+    maioria_negra =
+      sum(grupo_racial == "Maioria negra"),
+    
+    sem_maioria =
+      sum(
+        grupo_racial ==
+          "Sem maioria branca ou negra"
+      ),
+    
+    percentual_nao_declarados =
+      media_segura(prop_nao_declarada) * 100,
+    
+    .groups = "drop"
+  ) %>%
+  
+  mutate(
+    
+    percentual_escolas_comparadas =
+      100 *
+      (maioria_branca + maioria_negra) /
+      total_escolas,
+    
+    percentual_escolas_comparadas =
+      round(percentual_escolas_comparadas, 2),
+    
+    percentual_nao_declarados =
+      round(percentual_nao_declarados, 2)
+  )
+
+View(diagnostico_racial)
+
+# ============================================================
+# 17. EXPORTANDO OS RESULTADOS
+# ============================================================
+
+pasta <- path.expand("~/Documents/dados do r")
+
+dir.create(
+  pasta,
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+
+write.xlsx(
+  
+  list(
+    
+    "Resultados completos" =
+      resultado_infraestrutura,
+    
+    "Gap racial completo" =
+      tabela_gap_final,
+    
+    "Creche Municipal" =
+      tabela_creche,
+    
+    "Pre Municipal" =
+      tabela_pre,
+    
+    "Infantil Municipal" =
+      tabela_infantil,
+    
+    "AI Municipal" =
+      tabela_AI,
+    
+    "AF Municipal" =
+      tabela_AF_municipal,
+    
+    "AF Estadual" =
+      tabela_AF_estadual,
+    
+    "EM Estadual" =
+      tabela_EM,
+    
+    "Classificacao Mediana" =
+      resultado_mediana,
+    
+    "Diagnostico racial" =
+      diagnostico_racial
+  ),
+  
+  file = file.path(
+    pasta,
+    "Desigualdade_Racial_Infraestrutura_2025.xlsx"
+  ),
+  
+  overwrite = TRUE
+)
+
+# Abrindo a pasta no MacBook
+
+system2("open", shQuote(pasta))
+
+
+
+# ============================================================
+# 18. PACOTES PARA TABELAS VISUAIS
+# ============================================================
+
+instalar_e_carregar(c("gt", "webshot2"))
+
+library(gt)
+library(webshot2)
+
+# Pasta para salvar as imagens
+
+pasta_imagens <- path.expand(
+  "~/Documents/dados do r/Infraestrutura 2025"
+)
+
+dir.create(
+  pasta_imagens,
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+
+
+# ============================================================
+# 19. PADRÃO VISUAL DAS TABELAS
+# ============================================================
+
+estilo_tabela <- function(tabela) {
+  
+  tabela %>%
+    
+    cols_align(
+      align = "center",
+      columns = everything()
+    ) %>%
+    
+    tab_style(
+      style = list(
+        cell_fill(color = "#174A7E"),
+        cell_text(
+          color = "white",
+          weight = "bold"
+        )
+      ),
+      locations = cells_column_labels(
+        columns = everything()
+      )
+    ) %>%
+    
+    opt_row_striping() %>%
+    
+    tab_style(
+      style = cell_text(weight = "bold"),
+      locations = cells_body(columns = UF)
+    ) %>%
+    
+    tab_style(
+      style = list(
+        cell_fill(color = "#E1EDF8"),
+        cell_text(
+          weight = "bold",
+          color = "#174A7E"
+        )
+      ),
+      locations = cells_body(rows = UF == "RS")
+    ) %>%
+    
+    sub_missing(
+      columns = everything(),
+      missing_text = "—"
+    ) %>%
+    
+    tab_source_note(
+      source_note = md(
+        "**Fonte:** Elaboração própria a partir dos microdados do Censo Escolar 2025 — Inep."
+      )
+    ) %>%
+    
+    tab_options(
+      table.font.names = "Arial",
+      table.font.size = px(16),
+      table.background.color = "white",
+      
+      heading.title.font.size = px(25),
+      heading.subtitle.font.size = px(17),
+      heading.align = "left",
+      
+      column_labels.font.size = px(14),
+      column_labels.padding = px(12),
+      
+      data_row.padding = px(7),
+      row.striping.background_color = "#F2F4F6",
+      
+      source_notes.font.size = px(12),
+      
+      table.border.top.color = "#174A7E",
+      table.border.top.width = px(3),
+      
+      table.border.bottom.color = "#174A7E",
+      table.border.bottom.width = px(3)
+    )
+}
+
+# ============================================================
+# 20. TABELA VISUAL POR GRUPO RACIAL
+# ============================================================
+
+criar_tabela_infra <- function(
+    etapa_escolhida,
+    rede_escolhida
+) {
+  
+  resultado_infraestrutura %>%
+    
+    filter(
+      etapa == etapa_escolhida,
+      dependencia == rede_escolhida
+    ) %>%
+    
+    transmute(
+      UF = SG_UF,
+      
+      Maioria = recode(
+        grupo_racial,
+        "Maioria branca" = "Branca",
+        "Maioria negra" = "Negra"
+      ),
+      
+      Escolas = escolas,
+      Basico = basico,
+      Pedagogico = pedagogico,
+      Tecnologia = tecnologia,
+      Convivencia = convivencia,
+      Acessibilidade = acessibilidade,
+      ERER = equidade,
+      Geral = geral
+    ) %>%
+    
+    complete(
+      UF = sort(c(
+        "AC", "AL", "AM", "AP", "BA", "CE",
+        "DF", "ES", "GO", "MA", "MG", "MS",
+        "MT", "PA", "PB", "PE", "PI", "PR",
+        "RJ", "RN", "RO", "RR", "RS", "SC",
+        "SE", "SP", "TO"
+      )),
+      Maioria = c("Branca", "Negra"),
+      fill = list(Escolas = 0)
+    ) %>%
+    
+    arrange(UF, Maioria) %>%
+    
+    gt() %>%
+    
+    tab_header(
+      title = md(
+        "**Desigualdade racial de infraestrutura escolar**"
+      ),
+      
+      subtitle = paste0(
+        etapa_escolhida,
+        " | Rede ",
+        tolower(rede_escolhida),
+        " | Censo Escolar 2025"
+      )
+    ) %>%
+    
+    cols_label(
+      UF = "UF",
+      Maioria = "Maioria racial",
+      Escolas = "Escolas",
+      Basico = "Básico",
+      Pedagogico = "Pedagógico",
+      Tecnologia = "Tecnologia",
+      Convivencia = "Convivência",
+      Acessibilidade = "Acessibilidade",
+      ERER = "ERER",
+      Geral = "Geral"
+    ) %>%
+    
+    fmt_number(
+      columns = Basico:Geral,
+      decimals = 1,
+      dec_mark = ",",
+      sep_mark = "."
+    ) %>%
+    
+    fmt_integer(
+      columns = Escolas,
+      sep_mark = "."
+    ) %>%
+    
+    tab_style(
+      style = cell_text(weight = "bold"),
+      locations = cells_body(columns = Geral)
+    ) %>%
+    
+    tab_source_note(
+      source_note = md(
+        "**Nota:** Índices de 0 a 100. Cada escola possui o mesmo peso. Traço indica ausência de resultado."
+      )
+    ) %>%
+    
+    estilo_tabela()
+}
+
+# ============================================================
+# 21. TABELA VISUAL DOS DIFERENCIAIS RACIAIS
+# ============================================================
+
+criar_tabela_gap <- function(
+    etapa_escolhida,
+    rede_escolhida
+) {
+  
+  resultado_gap_infra %>%
+    
+    filter(
+      etapa == etapa_escolhida,
+      dependencia == rede_escolhida
+    ) %>%
+    
+    transmute(
+      UF = SG_UF,
+      Basico = gap_basico,
+      Pedagogico = gap_pedagogico,
+      Tecnologia = gap_tecnologia,
+      Convivencia = gap_convivencia,
+      Acessibilidade = gap_acessibilidade,
+      ERER = gap_equidade,
+      Geral = gap_geral,
+      Ranking = ranking_gap_geral
+    ) %>%
+    
+    complete(
+      UF = sort(c(
+        "AC", "AL", "AM", "AP", "BA", "CE",
+        "DF", "ES", "GO", "MA", "MG", "MS",
+        "MT", "PA", "PB", "PE", "PI", "PR",
+        "RJ", "RN", "RO", "RR", "RS", "SC",
+        "SE", "SP", "TO"
+      ))
+    ) %>%
+    
+    arrange(Ranking, UF) %>%
+    
+    gt() %>%
+    
+    tab_header(
+      title = md(
+        "**Diferencial racial de infraestrutura escolar**"
+      ),
+      
+      subtitle = paste0(
+        etapa_escolhida,
+        " | Rede ",
+        tolower(rede_escolhida),
+        " | Censo Escolar 2025"
+      )
+    ) %>%
+    
+    cols_label(
+      UF = "UF",
+      Basico = "Básico",
+      Pedagogico = "Pedagógico",
+      Tecnologia = "Tecnologia",
+      Convivencia = "Convivência",
+      Acessibilidade = "Acessibilidade",
+      ERER = "ERER",
+      Geral = "Geral",
+      Ranking = "Ranking nacional"
+    ) %>%
+    
+    fmt_number(
+      columns = Basico:Geral,
+      decimals = 2,
+      dec_mark = ",",
+      sep_mark = "."
+    ) %>%
+    
+    fmt_integer(
+      columns = Ranking,
+      pattern = "{x}º"
+    ) %>%
+    
+    tab_style(
+      style = cell_text(weight = "bold"),
+      locations = cells_body(
+        columns = c(Geral, Ranking)
+      )
+    ) %>%
+    
+    tab_source_note(
+      source_note = md(
+        "**Nota:** Diferença em pontos do índice entre escolas de maioria branca e negra. Valores positivos indicam vantagem das escolas de maioria branca."
+      )
+    ) %>%
+    
+    estilo_tabela()
+}
+
+tabela_visual <- criar_tabela_infra(
+  "Anos iniciais",
+  "Municipal"
+)
+
+tabela_visual
+
+# ============================================================
+# 23. COMBINAÇÕES PARA EXPORTAÇÃO
+# ============================================================
+
+combinacoes_exportar <- tibble::tribble(
+  
+  ~etapa,              ~rede,       ~arquivo,
+  
+  "Creche",            "Municipal", "Creche_Municipal",
+  
+  "Pré-escola",        "Municipal", "Pre_Municipal",
+  
+  "Educação Infantil", "Municipal", "Infantil_Municipal",
+  
+  "Anos iniciais",     "Municipal", "AI_Municipal",
+  
+  "Anos finais",       "Municipal", "AF_Municipal",
+  
+  "Anos finais",       "Estadual",  "AF_Estadual",
+  
+  "Ensino Médio",      "Estadual",  "EM_Estadual"
+)
+
+# ============================================================
+# 24. EXPORTAÇÃO AUTOMÁTICA DAS TABELAS EM PNG
+# ============================================================
+
+for (i in seq_len(nrow(combinacoes_exportar))) {
+  
+  etapa_atual <- combinacoes_exportar$etapa[i]
+  
+  rede_atual <- combinacoes_exportar$rede[i]
+  
+  nome_arquivo <- combinacoes_exportar$arquivo[i]
+  
+  # Tabela comparativa por grupo racial
+  
+  tabela_comparativa <- criar_tabela_infra(
+    etapa_atual,
+    rede_atual
+  )
+  
+  gt::gtsave(
+    data = tabela_comparativa,
+    
+    filename = paste0(
+      "Infraestrutura_",
+      nome_arquivo,
+      "_2025.png"
+    ),
+    
+    path = pasta_imagens,
+    
+    vwidth = 1600,
+    vheight = 4000,
+    zoom = 3,
+    expand = 15
+  )
+  
+  # Tabela dos diferenciais raciais
+  
+  tabela_diferencial <- criar_tabela_gap(
+    etapa_atual,
+    rede_atual
+  )
+  
+  gt::gtsave(
+    data = tabela_diferencial,
+    
+    filename = paste0(
+      "Gap_Racial_",
+      nome_arquivo,
+      "_2025.png"
+    ),
+    
+    path = pasta_imagens,
+    
+    vwidth = 1600,
+    vheight = 2500,
+    zoom = 3,
+    expand = 15
+  )
+  
+  message(
+    "Exportação concluída: ",
+    nome_arquivo
+  )
+}
+
+# Abrindo a pasta no MacBook
+
+system2("open", shQuote(pasta_imagens))
