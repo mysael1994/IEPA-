@@ -1,0 +1,259 @@
+#acessando os dados Geoespaciais do TEEs 
+
+#dados disponiveis no site do Mec
+#https://www.gov.br/mec/pt-br/educacao-escolar-indigena/arquivos/georreferenciada/dados-geoespaciais-dos-tees
+
+# ============================================================
+# PROJETO - TERRITÓRIOS ETNOEDUCACIONAIS (TEEs)
+# ============================================================
+
+instalar_e_carregar <- function(pacotes) {
+  for (pacote in pacotes) {
+    if (!require(pacote, character.only = TRUE)) {
+      install.packages(pacote, dependencies = TRUE)
+      library(pacote, character.only = TRUE)
+    }
+  }
+}
+
+pacotes_necessarios <- c(
+  "sf",
+  "geobr",
+  "dplyr",
+  "ggplot2",
+  "tidyr",
+  "ggrepel"
+)
+
+instalar_e_carregar(pacotes_necessarios)
+
+
+# Acessando a pasta Downloads
+#pasta_downloads <- path.expand("~/Downloads")
+
+# Listando os arquivos disponíveis
+#list.files(pasta_downloads)
+
+# ============================================================
+# IMPORTANDO OS TERRITÓRIOS ETNOEDUCACIONAIS
+# ============================================================
+
+caminho_tee <- path.expand(
+  "~/Downloads/tee-geral/1_tis_cor_proj.shp"
+)
+
+TEEs <- st_read(caminho_tee)
+
+# Verificando a dimensão da base
+dim(TEEs)
+
+# Identificando as variáveis disponíveis
+names(TEEs)
+
+# Verificando as primeiras observações
+head(st_drop_geometry(TEEs))
+
+# Verificando o sistema de coordenadas
+st_crs(TEEs)
+
+
+ggplot() +
+  geom_sf(
+    data = TEEs,
+    fill = "#39956A",
+    color = "#174A7E",
+    linewidth = 0.1
+  ) +
+  theme_void() +
+  labs(
+    title = "Territórios Etnoeducacionais (TEEs)",
+    subtitle = "Distribuição territorial",
+    caption = "Fonte: Ministério da Educação (MEC). Elaboração Mysael Justino (IEPA/CONIQ)"
+  )
+
+
+brasil <- geobr::read_state(
+  code_state = "all",
+  year = 2020,
+  simplified = TRUE,
+  cache = FALSE
+)
+
+
+ggplot() +
+  geom_sf(
+    data = brasil,
+    fill = "#F2F2F2",
+    color = "#174A7E",
+    linewidth = 0.3
+  ) +
+  theme_void()
+
+
+
+# Padronizando o sistema de coordenadas
+
+TEEs <- st_transform(
+  TEEs,
+  st_crs(brasil)
+)
+
+# Construindo o mapa
+
+mapa_tee <- ggplot() +
+  
+  geom_sf(
+    data = brasil,
+    fill = "#F2F2F2",
+    color = "#174A7E",
+    linewidth = 0.3
+  ) +
+  
+  geom_sf(
+    data = TEEs,
+    fill = "#39956A",
+    color = "#287A53",
+    linewidth = 0.1
+  ) +
+  
+  labs(
+    title = "Territórios Etnoeducacionais no Brasil",
+    subtitle = "Distribuição geográfica dos TEEs",
+    caption = "Fonte: MEC e IBGE."
+  ) +
+  
+  theme_void()
+
+mapa_tee
+
+
+# ============================================================
+# 4. PERSONALIZAÇÃO DO MAPA DOS TEEs
+# ============================================================
+
+instalar_e_carregar(c("ggspatial"))
+
+library(ggspatial)
+
+# Criando os pontos para posicionar as siglas dos estados
+
+siglas_uf <- brasil %>%
+  st_transform(5880) %>%
+  st_point_on_surface() %>%
+  st_transform(st_crs(brasil))
+
+# Construindo o mapa
+
+mapa_tee_final <- ggplot() +
+  
+  # Malha territorial brasileira
+  
+  geom_sf(
+    data = brasil,
+    fill = "#F2F2F2",
+    color = "#174A7E",
+    linewidth = 0.35
+  ) +
+  
+  # Territórios
+  
+  geom_sf(
+    data = TEEs,
+    aes(fill = "Áreas vinculadas aos TEEs"),
+    color = "#287A53",
+    linewidth = 0.08
+  ) +
+  
+  # Limites estaduais sobre os territórios
+  
+  geom_sf(
+    data = brasil,
+    fill = NA,
+    color = "#174A7E",
+    linewidth = 0.25
+  ) +
+  
+  # Siglas dos estados
+  
+  geom_sf_text(
+    data = siglas_uf,
+    aes(label = abbrev_state),
+    color = "#174A7E",
+    fontface = "bold",
+    size = 2.4
+  ) +
+  
+  # Legenda
+  
+  scale_fill_manual(
+    name = NULL,
+    values = c(
+      "Áreas vinculadas aos TEEs" = "#39956A"
+    )
+  ) +
+  
+  # Indicação do norte
+  
+  annotation_north_arrow(
+    location = "tr",
+    which_north = "true",
+    style = north_arrow_fancy_orienteering
+  ) +
+  
+  # Escala cartográfica
+  
+  annotation_scale(
+    location = "bl",
+    width_hint = 0.20
+  ) +
+  
+  # Título, subtítulo e fonte
+  
+  labs(
+    title = "Territórios Etnoeducacionais no Brasil",
+    subtitle = "Distribuição geográfica dos TEEs",
+    caption = paste0(
+      "Fonte: Ministério da Educação (MEC) e IBGE.\n",
+      "Elaboração: Mysael Justino (IEPA/CONIQ)."
+    )
+  ) +
+  
+  theme_void() +
+  
+  theme(
+    plot.background = element_rect(
+      fill = "white",
+      color = NA
+    ),
+    
+    plot.title = element_text(
+      size = 24,
+      face = "bold",
+      color = "#174A7E",
+      hjust = 0
+    ),
+    
+    plot.subtitle = element_text(
+      size = 16,
+      color = "#287A53",
+      margin = margin(b = 15)
+    ),
+    
+    plot.caption = element_text(
+      size = 10,
+      color = "#555555",
+      hjust = 0,
+      lineheight = 1.2
+    ),
+    
+    legend.position = "bottom",
+    
+    legend.text = element_text(
+      size = 12,
+      color = "#174A7E"
+    ),
+    
+    plot.margin = margin(20, 25, 20, 25)
+  )
+
+mapa_tee_final
