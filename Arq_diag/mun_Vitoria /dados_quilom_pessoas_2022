@@ -1,0 +1,473 @@
+# ============================================================
+# PROJETO - POPULAÇÃO QUILOMBOLA NO BRASIL
+# CENSO DEMOGRÁFICO 2022 - IBGE
+# TABELA 15
+#acesso a tabela: https://www.ibge.gov.br/biblioteca/visualizacao/periodicos/3104/cd_2022_quilombolas.pdf?utm_source=chatgpt.com#page=88
+#aceso ao arquivo: https://www.ibge.gov.br/biblioteca/visualizacao/periodicos/3104/cd_2022_quilombolas.pdf 
+
+# ============================================================
+
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(scales)
+
+# Instalando o pacote para combinar os gráficos
+
+if (!requireNamespace("patchwork", quietly = TRUE)) {
+  install.packages("patchwork")
+}
+
+library(patchwork)
+
+# ============================================================
+# 1. BASE POR UNIDADE DA FEDERAÇÃO
+# ============================================================
+
+quilombolas_uf <- tibble::tribble(
+  ~UF, ~Estado, ~Regiao, ~Dentro, ~Fora,
+  "RO", "Rondônia",           "Norte",          221,   2704,
+  "AC", "Acre",               "Norte",            0,      0,
+  "AM", "Amazonas",           "Norte",         1231,   1581,
+  "RR", "Roraima",            "Norte",            0,      0,
+  "PA", "Pará",               "Norte",        44560,  91043,
+  "AP", "Amapá",              "Norte",         4909,   7985,
+  "TO", "Tocantins",          "Norte",         1328,  11749,
+  "MA", "Maranhão",           "Nordeste",     29142, 240026,
+  "PI", "Piauí",              "Nordeste",      8419,  23367,
+  "CE", "Ceará",              "Nordeste",      4609,  19385,
+  "RN", "Rio Grande do Norte","Nordeste",      3450,  18921,
+  "PB", "Paraíba",            "Nordeste",      2922,  13843,
+  "PE", "Pernambuco",         "Nordeste",      6769,  72095,
+  "AL", "Alagoas",            "Nordeste",       691,  37033,
+  "SE", "Sergipe",            "Nordeste",     12748,  15415,
+  "BA", "Bahia",              "Nordeste",     20771, 376731,
+  "MG", "Minas Gerais",       "Sudeste",       4576, 130739,
+  "ES", "Espírito Santo",     "Sudeste",       2793,  12866,
+  "RJ", "Rio de Janeiro",     "Sudeste",       3500,  16947,
+  "SP", "São Paulo",          "Sudeste",       4076,   6930,
+  "PR", "Paraná",             "Sul",           648,   6465,
+  "SC", "Santa Catarina",     "Sul",           580,   3869,
+  "RS", "Rio Grande do Sul",  "Sul",          2617,  14935,
+  "MS", "Mato Grosso do Sul", "Centro-Oeste", 1145,   1427,
+  "MT", "Mato Grosso",        "Centro-Oeste",  958,  10771,
+  "GO", "Goiás",              "Centro-Oeste", 5106,  25285,
+  "DF", "Distrito Federal",   "Centro-Oeste",    0,    305
+)
+
+# Calculando os totais e percentuais
+
+quilombolas_uf <- quilombolas_uf %>%
+  mutate(
+    Total = Dentro + Fora,
+    Perc_Dentro = if_else(
+      Total > 0, 100 * Dentro / Total, NA_real_
+    ),
+    Perc_Fora = if_else(
+      Total > 0, 100 * Fora / Total, NA_real_
+    )
+  ) %>%
+  arrange(desc(Total))
+
+View(quilombolas_uf)
+
+# ============================================================
+# 2. GRANDES REGIÕES
+# ============================================================
+
+quilombolas_regiao <- quilombolas_uf %>%
+  group_by(Regiao) %>%
+  summarise(
+    Dentro = sum(Dentro),
+    Fora = sum(Fora),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    Total = Dentro + Fora,
+    Perc_Dentro = 100 * Dentro / Total,
+    Perc_Fora = 100 * Fora / Total
+  ) %>%
+  arrange(desc(Total))
+
+View(quilombolas_regiao)
+
+# ============================================================
+# 3. BRASIL
+# ============================================================
+
+quilombolas_brasil <- quilombolas_uf %>%
+  summarise(
+    Dentro = sum(Dentro),
+    Fora = sum(Fora)
+  ) %>%
+  mutate(
+    Pais = "Brasil",
+    Total = Dentro + Fora,
+    Perc_Dentro = 100 * Dentro / Total,
+    Perc_Fora = 100 * Fora / Total
+  )
+
+View(quilombolas_brasil)
+
+# ============================================================
+# 4. VALIDAÇÃO DOS DADOS
+# ============================================================
+
+stopifnot(
+  quilombolas_brasil$Total == 1330186,
+  quilombolas_brasil$Dentro == 167769,
+  quilombolas_brasil$Fora == 1162417
+)
+
+referencia_ibge <- tibble::tribble(
+  ~Regiao,        ~Dentro, ~Fora,
+  "Norte",          52249, 115062,
+  "Nordeste",       89521, 816816,
+  "Sudeste",        14945, 167482,
+  "Sul",             3845,  25269,
+  "Centro-Oeste",    7209,  37788
+)
+
+stopifnot(
+  nrow(
+    anti_join(
+      referencia_ibge,
+      quilombolas_regiao,
+      by = c("Regiao", "Dentro", "Fora")
+    )
+  ) == 0
+)
+
+print("Dados nacionais e regionais validados com sucesso!")
+
+
+# ============================================================
+# 5. IDENTIDADE VISUAL
+# ============================================================
+
+cor_dentro <- "#39956A"
+cor_fora <- "#174A7E"
+
+paleta <- c(
+  "Dentro" = cor_dentro,
+  "Fora" = cor_fora
+)
+
+formatar_numero <- function(x) {
+  format(
+    x,
+    big.mark = ".",
+    decimal.mark = ",",
+    scientific = FALSE,
+    trim = TRUE
+  )
+}
+
+tema_equidade <- theme_void() +
+  theme(
+    plot.background = element_rect(
+      fill = "white", color = NA
+    ),
+    plot.title = element_text(
+      size = 20,
+      face = "bold",
+      color = cor_fora
+    ),
+    plot.subtitle = element_text(
+      size = 12,
+      color = "#555555"
+    ),
+    axis.text.y = element_text(
+      size = 12,
+      color = cor_fora,
+      face = "bold"
+    ),
+    legend.position = "none",
+    plot.margin = margin(10, 15, 10, 15)
+  )
+
+
+# ============================================================
+# 6. GRÁFICO BRASIL
+# ============================================================
+
+dados_brasil <- quilombolas_brasil %>%
+  select(Dentro, Fora) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "Localizacao",
+    values_to = "Populacao"
+  ) %>%
+  mutate(
+    Percentual = Populacao / sum(Populacao),
+    Localizacao = factor(
+      Localizacao,
+      levels = c("Dentro", "Fora")
+    ),
+    Rotulo = paste0(
+      formatar_numero(Populacao),
+      "\n",
+      scales::percent(
+        Percentual,
+        accuracy = 0.01,
+        decimal.mark = ","
+      )
+    )
+  )
+
+grafico_brasil <- ggplot(
+  dados_brasil,
+  aes(x = "Brasil", y = Populacao, fill = Localizacao)
+) +
+  geom_col(
+    width = 0.5,
+    position = position_stack(reverse = TRUE)
+  ) +
+  geom_text(
+    aes(label = Rotulo),
+    position = position_stack(
+      vjust = 0.5,
+      reverse = TRUE
+    ),
+    color = "white",
+    fontface = "bold",
+    size = 4
+  ) +
+  coord_flip() +
+  scale_fill_manual(values = paleta) +
+  labs(title = "Brasil") +
+  tema_equidade +
+  theme(axis.text.y = element_blank())
+
+grafico_brasil
+
+# ============================================================
+# 7. FUNÇÃO PARA GRÁFICOS TERRITORIAIS
+# ============================================================
+
+criar_grafico_quilombola <- function(
+    dados,
+    variavel,
+    titulo,
+    tamanho_texto = 3.5
+) {
+  
+  dados <- dados %>%
+    mutate(
+      Local = .data[[variavel]],
+      Local = reorder(Local, Total)
+    )
+  
+  maximo <- max(dados$Total)
+  
+  dados_longos <- dados %>%
+    pivot_longer(
+      cols = c(Dentro, Fora),
+      names_to = "Localizacao",
+      values_to = "Populacao"
+    ) %>%
+    mutate(
+      Localizacao = factor(
+        Localizacao,
+        levels = c("Dentro", "Fora")
+      )
+    )
+  
+  ggplot(
+    dados_longos,
+    aes(x = Local, y = Populacao, fill = Localizacao)
+  ) +
+    
+    geom_col(
+      width = 0.65,
+      position = position_stack(reverse = TRUE)
+    ) +
+    
+    # Valores dentro dos territórios
+    
+    geom_text(
+      data = dados,
+      aes(
+        x = Local,
+        y = maximo * 1.27,
+        label = formatar_numero(Dentro)
+      ),
+      inherit.aes = FALSE,
+      color = cor_dentro,
+      fontface = "bold",
+      size = tamanho_texto,
+      hjust = 1
+    ) +
+    
+    # Valores fora dos territórios
+    
+    geom_text(
+      data = dados,
+      aes(
+        x = Local,
+        y = maximo * 1.65,
+        label = formatar_numero(Fora)
+      ),
+      inherit.aes = FALSE,
+      color = cor_fora,
+      fontface = "bold",
+      size = tamanho_texto,
+      hjust = 1
+    ) +
+    
+    coord_flip(clip = "off") +
+    
+    scale_fill_manual(values = paleta) +
+    
+    scale_y_continuous(
+      limits = c(0, maximo * 1.70),
+      expand = expansion(mult = c(0, 0.02))
+    ) +
+    
+    labs(title = titulo) +
+    
+    tema_equidade
+}
+
+# ============================================================
+# 8. GRÁFICO DAS GRANDES REGIÕES
+# ============================================================
+
+grafico_regiao <- criar_grafico_quilombola(
+  dados = quilombolas_regiao,
+  variavel = "Regiao",
+  titulo = "Grandes Regiões",
+  tamanho_texto = 4
+)
+
+grafico_regiao
+
+# ============================================================
+# 9. GRÁFICO DAS UNIDADES DA FEDERAÇÃO
+# ============================================================
+
+grafico_uf <- criar_grafico_quilombola(
+  dados = quilombolas_uf,
+  variavel = "UF",
+  titulo = "Unidades da Federação",
+  tamanho_texto = 3.5
+)
+
+grafico_uf
+
+# ============================================================
+# 10. LEGENDA PERSONALIZADA
+# ============================================================
+
+dados_legenda <- tibble::tibble(
+  x = c(1, 1),
+  y = c(2, 1),
+  Localizacao = c("Dentro", "Fora"),
+  Rotulo = c(
+    "Dentro de territórios oficialmente delimitados",
+    "Fora de territórios oficialmente delimitados"
+  )
+)
+
+grafico_legenda <- ggplot(dados_legenda) +
+  geom_point(
+    aes(x = x, y = y, color = Localizacao),
+    shape = 15,
+    size = 7
+  ) +
+  geom_text(
+    aes(x = x + 0.08, y = y, label = Rotulo),
+    hjust = 0,
+    size = 4,
+    color = "#174A7E"
+  ) +
+  scale_color_manual(values = paleta) +
+  coord_cartesian(
+    xlim = c(0.9, 3.5),
+    ylim = c(0.5, 2.5),
+    clip = "off"
+  ) +
+  theme_void() +
+  theme(legend.position = "none")
+
+# ============================================================
+# 11. GRÁFICO CONSOLIDADO
+# ============================================================
+
+painel_esquerdo <- (
+  grafico_brasil /
+    grafico_regiao /
+    grafico_legenda
+) +
+  plot_layout(
+    heights = c(1.5, 4, 1.2)
+  )
+
+grafico_final <- (
+  painel_esquerdo | grafico_uf
+) +
+  plot_layout(
+    widths = c(1, 1.15)
+  ) +
+  plot_annotation(
+    title = "Distribuição da população quilombola no Brasil",
+    subtitle = paste0(
+      "Pessoas quilombolas dentro e fora de territórios ",
+      "oficialmente delimitados - 2022"
+    ),
+    caption = paste0(
+      "Fonte: IBGE - Censo Demográfico 2022: Quilombolas, ",
+      "primeiros resultados do universo. Tabela 15."
+    ),
+    theme = theme(
+      plot.title = element_text(
+        size = 26,
+        face = "bold",
+        color = cor_fora
+      ),
+      plot.subtitle = element_text(
+        size = 15,
+        color = "#555555"
+      ),
+      plot.caption = element_text(
+        size = 11,
+        hjust = 0
+      ),
+      plot.background = element_rect(
+        fill = "white",
+        color = NA
+      ),
+      plot.margin = margin(20, 25, 20, 25)
+    )
+  )
+
+grafico_final
+
+
+# ============================================================
+# 12. EXPORTAÇÃO
+# ============================================================
+
+pasta <- path.expand("~/Documents/dados do r")
+
+dir.create(
+  pasta,
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+
+ggsave(
+  filename = file.path(
+    pasta,
+    "Distribuicao_Populacao_Quilombola_2022.png"
+  ),
+  plot = grafico_final,
+  width = 18,
+  height = 12,
+  units = "in",
+  dpi = 600,
+  bg = "white",
+  limitsize = FALSE
+)
+
+system2("open", shQuote(pasta))
