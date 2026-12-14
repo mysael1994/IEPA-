@@ -45,16 +45,16 @@ caminho_tee <- path.expand(
 TEEs <- st_read(caminho_tee)
 
 # Verificando a dimensão da base
-dim(TEEs)
+#dim(TEEs)
 
 # Identificando as variáveis disponíveis
-names(TEEs)
+#names(TEEs)
 
 # Verificando as primeiras observações
-head(st_drop_geometry(TEEs))
+#head(st_drop_geometry(TEEs))
 
 # Verificando o sistema de coordenadas
-st_crs(TEEs)
+#st_crs(TEEs)
 
 
 ggplot() +
@@ -74,7 +74,7 @@ ggplot() +
 
 brasil <- geobr::read_state(
   code_state = "all",
-  year = 2020,
+  year = 2025,
   simplified = TRUE,
   cache = FALSE
 )
@@ -213,8 +213,8 @@ mapa_tee_final <- ggplot() +
     title = "Territórios Etnoeducacionais no Brasil",
     subtitle = "Distribuição geográfica dos TEEs",
     caption = paste0(
-      "Fonte: Ministério da Educação (MEC) e IBGE.\n",
-      "Elaboração: Mysael Justino (IEPA/CONIQ)."
+      "Fonte: Ministério da Educação (MEC) e IBGE.Acesso em Dez/2026.\n",
+      "Elaboração: Mysael Justino (CONIQ). "
     )
   ) +
   
@@ -257,3 +257,31 @@ mapa_tee_final <- ggplot() +
   )
 
 mapa_tee_final
+
+
+#exporrtando as imagens
+
+# Definindo a pasta de destino
+pasta <- path.expand("~/Documents/dados do r")
+
+dir.create(pasta, recursive = TRUE, showWarnings = FALSE)
+
+# Exportando o mapa em alta resolução
+
+ggsave(
+  filename = file.path(
+    pasta,
+    "Mapa_Territorios_Etnoeducacionais_Brasil.png"
+  ),
+  plot = mapa_tee_final,
+  width = 12,
+  height = 10,
+  units = "in",
+  dpi = 600,
+  bg = "white",
+  limitsize = FALSE
+)
+
+# Abrindo a pasta automaticamente
+
+system2("open", shQuote(pasta))
